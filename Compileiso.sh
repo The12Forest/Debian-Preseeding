@@ -27,7 +27,7 @@ while true; do
 done
 
 while true; do
-    read -p "Do you want to download Debian                  (Yes or No):   " YesORNoD
+    read -p "Do you want to download Debian (or suply the file by hand) (Yes or No):   " YesORNoD
     if [[ "$YesORNoD" =~ ^(Yes|No)$ ]]; then
         break
     else
@@ -36,7 +36,7 @@ while true; do
 done
 
 while true; do
-    read -p "Do you want to setup username and passwords?    (Yes or No):   " YesORNoU
+    read -p "Do you want to setup username and passwords?               (Yes or No):   " YesORNoU
     if [[ "$YesORNoU" =~ ^(Yes|No)$ ]]; then
         break
     else
@@ -45,7 +45,7 @@ while true; do
 done
 
 while true; do
-    read -p "Do you want to setup hostnames?                 (Yes or No):   " YesORNoH
+    read -p "Do you want to setup hostnames?                           (Yes or No):   " YesORNoH
     if [[ "$YesORNoH" =~ ^(Yes|No)$ ]]; then
         break
     else
@@ -53,7 +53,7 @@ while true; do
     fi
 done
 while true; do
-    read -p "Do you want to use the custom background?       (Yes or No):   " YesORNoB
+    read -p "Do you want to use the custom background?                 (Yes or No):   " YesORNoB
     if [[ "$YesORNoB" =~ ^(Yes|No)$ ]]; then
         # read -p "Do you want to use a custom background image?   (Yes or No):   " YesORNoBB
         # if [[ "$YesORNoBB" =~ ^(Yes|No)$ ]]; then
@@ -71,7 +71,7 @@ if [ "$YesORNoD" == "No" ]; then
     clear
     echo Files in your current directory:
     echo
-    ls
+    ls -lh
     echo
     echo "Please enter the name the Debian installer ISO:"
     read -p "Enter the path to the ISO file: " iso_path
@@ -161,22 +161,24 @@ if [ "$YesORNoD" == "Yes" ]; then
     echo "Mirror: debian.ethz.ch  (Switzerland)"
     echo " "
     echo "Choose a number from 1 to 5:"
-    echo "1) Debian 12.11.0  (newest, maby not working)"
-    echo "2) Debian 11.07.0"
-    echo "3) Debian 10.10.0"
-    echo "4) Debian 09.09.0"
-    echo "5) Debian 08.08.0"
+    echo "1) Debian 13.08.0 (newest, maby not working)"
+    echo "2) Debian 12.11.0"
+    echo "3) Debian 11.07.0"
+    echo "4) Debian 10.10.0"
+    echo "5) Debian 09.09.0"
+    echo "6) Debian 08.08.0"
+    echo "7) Suply your own url"
 
     while true; do
-        read -p "Enter:                                                     " DBVersionCHOICE
+        read -p "Enter:                                                               " DBVersionCHOICE
         if [[ "$DBVersionCHOICE" =~ ^[1-5]$ ]]; then
             break
         else
-            echo "Invalid input. Please enter a number between 1 and 5."
+            echo "Invalid input. Please enter a number between 1 and 7."
         fi
     done
     while true; do
-        read -p "Do you want to delete the iso at the end? (Yes or No):     " YesORNoIsoDel
+        read -p "Do you want to delete the original iso at the end? (Yes or No):      " YesORNoIsoDel
         if [[ "$YesORNoIsoDel" =~ ^(Yes|No)$ ]]; then
             break
         else
@@ -202,26 +204,38 @@ if [ "$YesORNoD" == "Yes" ]; then
     
 
     if [ "$DBVersionCHOICE" == "1" ]; then
+        version="13.8.0"
+        EXPECTED_HASH="3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e"
+    elif [ "$DBVersionCHOICE" == "2" ]; then
         version="12.11.0"
         EXPECTED_HASH="30ca12a15cae6a1033e03ad59eb7f66a6d5a258dcf27acd115c2bd42d22640e8"
-    elif [ "$DBVersionCHOICE" == "2" ]; then
+    elif [ "$DBVersionCHOICE" == "3" ]; then
         version="11.7.0"
         EXPECTED_HASH="eb3f96fd607e4b67e80f4fc15670feb7d9db5be50f4ca8d0bf07008cb025766b"
-    elif [ "$DBVersionCHOICE" == "3" ]; then
+    elif [ "$DBVersionCHOICE" == "4" ]; then
         version="10.10.0"
         EXPECTED_HASH="c433254a7c5b5b9e6a05f9e1379a0bd6ab3323f89b56537b684b6d1bd1f8b6ad"
-    elif [ "$DBVersionCHOICE" == "4" ]; then
+    elif [ "$DBVersionCHOICE" == "5" ]; then
         version="9.9.0"
         EXPECTED_HASH="d4a22c81c76a66558fb92e690ef70a5d67c685a08216701b15746586520f6e8e"
-    elif [ "$DBVersionCHOICE" == "5" ]; then
+    elif [ "$DBVersionCHOICE" == "6" ]; then
         version="8.8.0"
         EXPECTED_HASH="2c07ff8cc766767610566297b8729740f923735e790c8e78b718fb93923b448e"
     fi
     
-    BASE_URL="https://debian.ethz.ch/debian-cd/$version/amd64/iso-cd/debian-$version-amd64-netinst.iso"
-    iso_path="debian-$version-amd64-netinst.iso"
-    
+    if [ $DBVersionCHOICE == "7" ]; then
+        read -p "Paste the full url to the file here (Control + Shift + V):                " BASE_URL
+        read -p "Paste the full SHA256SUM here:                                            " EXPECTED_HASH
+    else
+        BASE_URL="https://debian.ethz.ch/debian-cd/$version/amd64/iso-cd/debian-$version-amd64-netinst.iso"
+        iso_path="debian-$version-amd64-netinst.iso"
+    fi
+
     curl -O "$BASE_URL"
+
+    if [ $DBVersionCHOICE == "7" ]; then
+        ls -lh
+        read -p "Please enter the file name of the downloaded file:                        " iso_path
 
     clear
     echo "Verifying checksum..."
