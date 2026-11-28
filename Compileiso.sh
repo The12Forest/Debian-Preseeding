@@ -170,8 +170,8 @@ if [ "$YesORNoD" == "Yes" ]; then
     echo "7) Suply your own url"
 
     while true; do
-        read -p "Enter:                                                               " DBVersionCHOICE
-        if [[ "$DBVersionCHOICE" =~ ^[1-5]$ ]]; then
+        read -p "Enter: " DBVersionCHOICE
+        if [[ "$DBVersionCHOICE" =~ ^[1-7]$ ]]; then
             break
         else
             echo "Invalid input. Please enter a number between 1 and 7."
