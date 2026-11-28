@@ -187,22 +187,7 @@ if [ "$YesORNoD" == "Yes" ]; then
     done
 
     clear
-    printf "Download Debian Image"
-    sleep 0.3
-    printf "."
-    sleep 0.3
-    printf "."
-    sleep 0.3
-    printf "."
-    sleep 0.3
-    printf "."
-    sleep 0.3
-    printf "."
-    echo
-    echo "Please wait..."
-    echo
     
-
     if [ "$DBVersionCHOICE" == "1" ]; then
         version="13.8.0"
         EXPECTED_HASH="3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e"
@@ -224,9 +209,9 @@ if [ "$YesORNoD" == "Yes" ]; then
     fi
     
     if [ $DBVersionCHOICE == "7" ]; then
-        read -p "Paste the full url to the file here (Control + Shift + V):                " BASE_URL
+        read -p "Paste the full url to the file here              (Control + Shift + V):   " BASE_URL
         while true; do
-            read -p "Do you want to do checksum verification                   (Yes or No):   " YesORNoChecksum
+            read -p "Do you want to do checksum verification                    (Yes or No):   " YesORNoChecksum
             if [[ "$YesORNoChecksum" =~ ^(Yes|No)$ ]]; then
                 break
             else
@@ -241,6 +226,22 @@ if [ "$YesORNoD" == "Yes" ]; then
         BASE_URL="https://debian.ethz.ch/debian-cd/$version/amd64/iso-cd/debian-$version-amd64-netinst.iso"
         iso_path="debian-$version-amd64-netinst.iso"
     fi
+
+    clear
+    printf "Download Debian Image"
+    sleep 0.3
+    printf "."
+    sleep 0.3
+    printf "."
+    sleep 0.3
+    printf "."
+    sleep 0.3
+    printf "."
+    sleep 0.3
+    printf "."
+    echo
+    echo "Please wait..."
+    echo
 
     curl -O "$BASE_URL"
 
