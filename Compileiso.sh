@@ -18,7 +18,7 @@ current_dir=$(pwd)
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 clear
 while true; do
-    read -p "Do you want to use the predefined preseed files (Yes or No):   " YesORNo
+    read -p "Do you want to use the predefined preseed files           (Yes or No):   " YesORNo
     if [[ "$YesORNo" =~ ^(Yes|No)$ ]]; then
         break
     else
@@ -45,7 +45,7 @@ while true; do
 done
 
 while true; do
-    read -p "Do you want to setup hostnames?                           (Yes or No):   " YesORNoH
+    read -p "Do you want to setup hostnames?                            (Yes or No):   " YesORNoH
     if [[ "$YesORNoH" =~ ^(Yes|No)$ ]]; then
         break
     else
@@ -225,8 +225,19 @@ if [ "$YesORNoD" == "Yes" ]; then
     
     if [ $DBVersionCHOICE == "7" ]; then
         read -p "Paste the full url to the file here (Control + Shift + V):                " BASE_URL
-        read -p "Paste the full SHA256SUM here:                                            " EXPECTED_HASH
+        while true; do
+            read -p "Do you want to do checksum verification                   (Yes or No):   " YesORNoChecksum
+            if [[ "$YesORNoChecksum" =~ ^(Yes|No)$ ]]; then
+                break
+            else
+                echo "Invalid input. Please enter 'Yes' or 'No'."
+            fi
+        done
+        if [ $YesORNoChecksum == "Yes" ]; then
+            read -p "Paste the full SHA256SUM here:                                            " EXPECTED_HASH
+        fi
     else
+        YesORNoChecksum="Yes"
         BASE_URL="https://debian.ethz.ch/debian-cd/$version/amd64/iso-cd/debian-$version-amd64-netinst.iso"
         iso_path="debian-$version-amd64-netinst.iso"
     fi
@@ -237,22 +248,25 @@ if [ "$YesORNoD" == "Yes" ]; then
         ls -lh
         read -p "Please enter the file name of the downloaded file:                        " iso_path
 
-    clear
-    echo "Verifying checksum..."
-    ACTUAL_HASH=$(sha256sum "$iso_path" | awk '{print $1}')
-    if [ "$EXPECTED_HASH" == "$ACTUAL_HASH" ]; then
-        echo "Checksum verification PASSED."
-    else
-        clear
-        echo "Checksum verification FAILED!"
-        echo "ISO:      $iso_path"
-        echo "Dwnload:  $BASE_URL"
-        echo "Version:  $version"
-        echo "Expected: $EXPECTED_HASH"
-        echo "Actual:   $ACTUAL_HASH"
-        exit 1
     fi
 
+    clear
+    if [ $YesORNoChecksum == "Yes" ]; then
+        echo "Verifying checksum..."
+        ACTUAL_HASH=$(sha256sum "$iso_path" | awk '{print $1}')
+        if [ "$EXPECTED_HASH" == "$ACTUAL_HASH" ]; then
+            echo "Checksum verification PASSED."
+        else
+            clear
+            echo "Checksum verification FAILED!"
+            echo "ISO:      $iso_path"
+            echo "Dwnload:  $BASE_URL"
+            echo "Version:  $version"
+            echo "Expected: $EXPECTED_HASH"
+            echo "Actual:   $ACTUAL_HASH"
+            exit 1
+        fi
+    fi
 fi
 isoOut="preseed-$(basename "$iso_path")"
 clear
