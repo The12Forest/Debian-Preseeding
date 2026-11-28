@@ -18,7 +18,7 @@ current_dir=$(pwd)
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 clear
 while true; do
-    read -p "Do you want to use the predefined preseed files           (Yes or No):   " YesORNo
+    read -p "Do you want to use the predefined preseed files            (Yes or No):   " YesORNo
     if [[ "$YesORNo" =~ ^(Yes|No)$ ]]; then
         break
     else
@@ -53,7 +53,7 @@ while true; do
     fi
 done
 while true; do
-    read -p "Do you want to use the custom background?                 (Yes or No):   " YesORNoB
+    read -p "Do you want to use the custom background?                  (Yes or No):   " YesORNoB
     if [[ "$YesORNoB" =~ ^(Yes|No)$ ]]; then
         # read -p "Do you want to use a custom background image?   (Yes or No):   " YesORNoBB
         # if [[ "$YesORNoBB" =~ ^(Yes|No)$ ]]; then
