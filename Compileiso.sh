@@ -1,80 +1,62 @@
 #!/bin/bash
-# Test if you have sudo
+# Build a custom Debian ISO with preseed entries (BIOS + UEFI hybrid).
+# Works with Debian 12 and 13.
+
 if [ "$EUID" -ne 0 ]; then
-  echo "Error: This script must be run as root (use sudo)." >&2
-  exit 1
+    echo "Error: This script must be run as root (use sudo)." >&2
+    exit 1
 fi
-sudo apt-get update
+
+# ---------- helpers ----------
+dots() {  # dots "Text" [count]
+    printf "%s" "$1"
+    for _ in $(seq 1 "${2:-5}"); do sleep 0.2; printf "."; done
+    echo
+}
+
+ask_yes_no() {  # ask_yes_no VARNAME "Prompt"
+    local __var="$1" __answer
+    while true; do
+        read -p "$2 (Yes or No):   " __answer
+        if [[ "$__answer" =~ ^(Yes|No)$ ]]; then
+            printf -v "$__var" '%s' "$__answer"
+            return
+        fi
+        echo "Invalid input. Please enter 'Yes' or 'No'."
+    done
+}
+
+apt-get update
 clear
+
 echo "Deleting old ISO files..."
 rm -f ./preseed-*.iso
 if ls ./preseed-*.iso 1>/dev/null 2>&1; then
-    echo "Faild to delete existing iso files in the Working dir."
-    echo "Please close all programms that might have open the iso."
+    echo "Failed to delete existing ISO files in the working dir."
+    echo "Please close all programs that might have the ISO open."
     echo "If all fails, a reboot might help."
     exit 1
 fi
+
 current_dir=$(pwd)
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 clear
-while true; do
-    read -p "Do you want to use the predefined preseed files            (Yes or No):   " YesORNo
-    if [[ "$YesORNo" =~ ^(Yes|No)$ ]]; then
-        break
-    else
-        echo "Invalid input. Please enter 'Yes' or 'No'."
-    fi
-done
 
-while true; do
-    read -p "Do you want to download Debian (or suply the file by hand) (Yes or No):   " YesORNoD
-    if [[ "$YesORNoD" =~ ^(Yes|No)$ ]]; then
-        break
-    else
-        echo "Invalid input. Please enter 'Yes' or 'No'."
-    fi
-done
+# ---------- questions ----------
+ask_yes_no YesORNo  "Do you want to use the predefined preseed files            "
+ask_yes_no YesORNoD "Do you want to download Debian (or supply the file by hand)"
+ask_yes_no YesORNoU "Do you want to setup username and passwords?               "
+ask_yes_no YesORNoH "Do you want to setup hostnames?                            "
+ask_yes_no YesORNoB "Do you want to use the custom background?                  "
 
-while true; do
-    read -p "Do you want to setup username and passwords?               (Yes or No):   " YesORNoU
-    if [[ "$YesORNoU" =~ ^(Yes|No)$ ]]; then
-        break
-    else
-        echo "Invalid input. Please enter 'Yes' or 'No'."
-    fi
-done
-
-while true; do
-    read -p "Do you want to setup hostnames?                            (Yes or No):   " YesORNoH
-    if [[ "$YesORNoH" =~ ^(Yes|No)$ ]]; then
-        break
-    else
-        echo "Invalid input. Please enter 'Yes' or 'No'."
-    fi
-done
-while true; do
-    read -p "Do you want to use the custom background?                  (Yes or No):   " YesORNoB
-    if [[ "$YesORNoB" =~ ^(Yes|No)$ ]]; then
-        # read -p "Do you want to use a custom background image?   (Yes or No):   " YesORNoBB
-        # if [[ "$YesORNoBB" =~ ^(Yes|No)$ ]]; then
-        #     break
-        # else
-        break
-    else
-        echo "Invalid input. Please enter 'Yes' or 'No'."
-    fi
-done
-
-# Setting up wariables
 echo
 if [ "$YesORNoD" == "No" ]; then
     clear
-    echo Files in your current directory:
+    echo "Files in your current directory:"
     echo
     ls -lh
     echo
-    echo "Please enter the name the Debian installer ISO:"
-    read -p "Enter the path to the ISO file: " iso_path
+    read -p "Enter the path to the Debian installer ISO file: " iso_path
     echo
 fi
 
@@ -83,91 +65,63 @@ if [ "$YesORNo" == "Yes" ]; then
     isopreseedServerIn=preseedServer.cfg
     isopreseedUndefinedIn=preseedUndefined.cfg
 else
-    clear
-    echo Files in your current directory:
-    ls
-    echo
-    echo "Please select the preseed file for Server that you want to use (Neds to be in the working Dir.):"
-    read -p "Enter name of the file: " isopreseedServerIn
-    clear
-    echo Files in your current directory:
-    ls
-    echo
-    echo "Please select the preseed file for Desktop that you want to use (Neds to be in the working Dir.):"
-    read -p "Enter name of the file: " isopreseedDesktopIn
-    clear
-    echo Files in your current directory:
-    ls
-    echo
-    echo "Please select the preseed file for Undefined that you want to use (Neds to be in the working Dir.):"
-    read -p "Enter name of the file: " isopreseedUndefinedIn
+    for kind in Server Desktop Undefined; do
+        clear
+        echo "Files in your current directory:"
+        ls
+        echo
+        echo "Please select the preseed file for $kind that you want to use (needs to be in the working dir.):"
+        read -p "Enter name of the file: " "isopreseed${kind}In"
+    done
 fi
 
-# Seting up user settings
+# ---------- user settings ----------
 if [ "$YesORNoU" == "Yes" ]; then
     clear
-    sudo apt-get install whois -y
+    apt-get install whois -y
     clear
     read -p "Set the fullname for the main user:                                         " FULL_USER_NAME
-    read -p "Set the username for the main user (All lovercase. Leve empty for default): " USER_NAME
+    read -p "Set the username for the main user (all lowercase. Leave empty for default): " USER_NAME
     FIRST_NAME=$(echo "$FULL_USER_NAME" | awk '{print tolower($1)}')
     USER_NAME=${USER_NAME:-$FIRST_NAME}
     read -p "Set the password for the main user:                                         " USER_PASS
     read -p "Set the password for the root user:                                         " ROOT_PASSWORD
 fi
 
-# Seting up hostname
+# ---------- hostnames ----------
 if [ "$YesORNoH" == "Yes" ]; then
     clear
-    read -p "Set the hostname for the server installed with this ISO (Example 'server.local'. Leve empty for default.):              " hostnames
-    read -p "Set the hostname for the desktops installed with this ISO (Example 'desktop.local'. Leve empty for default.):           " hostnamed
-    read -p "Set the hostname for the other machines installed with this ISO (Example 'undefined.local'. Leve empty for default.):   " hostnameu
+    read -p "Hostname for the server installed with this ISO (Example 'server.local'. Empty = default):        " hostnames
+    read -p "Hostname for the desktops installed with this ISO (Example 'desktop.local'. Empty = default):     " hostnamed
+    read -p "Hostname for the other machines installed with this ISO (Example 'undefined.local'. Empty = default): " hostnameu
     hostnames=${hostnames:-"server.local"}
     hostnamed=${hostnamed:-"desktop.local"}
     hostnameu=${hostnameu:-"undefined.local"}
 fi
 
-
-
-# Install required packages
+# ---------- packages ----------
 clear
-printf "Instaling required packages"
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-echo
+dots "Installing required packages"
+PKGS="xorriso isolinux syslinux-utils squashfs-tools"
+[ "$YesORNoD" == "Yes" ] && PKGS="$PKGS curl"
+[ "$YesORNoB" == "Yes" ] && PKGS="$PKGS imagemagick"
+apt-get install $PKGS -y
+clear
 
-if [ "$YesORNoD" == "Yes" ]; then
-    sudo apt-get install genisoimage isolinux syslinux-utils squashfs-tools curl -y
-    clear
-else 
-    sudo apt-get install genisoimage isolinux syslinux-utils squashfs-tools -y
-    clear
-fi
-
-# Download Debian Image
-
-
+# ---------- download Debian image ----------
 if [ "$YesORNoD" == "Yes" ]; then
     clear
     echo "Download Debian Image"
     echo "Mirror: debian.ethz.ch  (Switzerland)"
     echo " "
-    echo "Choose a number from 1 to 5:"
-    echo "1) Debian 13.08.0 (newest, maby not working)"
+    echo "Choose a number from 1 to 7:"
+    echo "1) Debian 13.8.0 (newest, maybe not working)"
     echo "2) Debian 12.11.0"
-    echo "3) Debian 11.07.0"
+    echo "3) Debian 11.7.0"
     echo "4) Debian 10.10.0"
-    echo "5) Debian 09.09.0"
-    echo "6) Debian 08.08.0"
-    echo "7) Suply your own url"
+    echo "5) Debian 9.9.0"
+    echo "6) Debian 8.8.0"
+    echo "7) Supply your own url"
 
     while true; do
         read -p "Enter: " DBVersionCHOICE
@@ -177,82 +131,57 @@ if [ "$YesORNoD" == "Yes" ]; then
             echo "Invalid input. Please enter a number between 1 and 7."
         fi
     done
-    while true; do
-        read -p "Do you want to delete the original iso at the end? (Yes or No):      " YesORNoIsoDel
-        if [[ "$YesORNoIsoDel" =~ ^(Yes|No)$ ]]; then
-            break
-        else
-            echo "Invalid input. Please enter 'Yes' or 'No'."
-        fi
-    done
-
+    ask_yes_no YesORNoIsoDel "Do you want to delete the original iso at the end?"
     clear
-    
-    if [ "$DBVersionCHOICE" == "1" ]; then
-        version="13.8.0"
-        EXPECTED_HASH="3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e"
-    elif [ "$DBVersionCHOICE" == "2" ]; then
-        version="12.11.0"
-        EXPECTED_HASH="30ca12a15cae6a1033e03ad59eb7f66a6d5a258dcf27acd115c2bd42d22640e8"
-    elif [ "$DBVersionCHOICE" == "3" ]; then
-        version="11.7.0"
-        EXPECTED_HASH="eb3f96fd607e4b67e80f4fc15670feb7d9db5be50f4ca8d0bf07008cb025766b"
-    elif [ "$DBVersionCHOICE" == "4" ]; then
-        version="10.10.0"
-        EXPECTED_HASH="c433254a7c5b5b9e6a05f9e1379a0bd6ab3323f89b56537b684b6d1bd1f8b6ad"
-    elif [ "$DBVersionCHOICE" == "5" ]; then
-        version="9.9.0"
-        EXPECTED_HASH="d4a22c81c76a66558fb92e690ef70a5d67c685a08216701b15746586520f6e8e"
-    elif [ "$DBVersionCHOICE" == "6" ]; then
-        version="8.8.0"
-        EXPECTED_HASH="2c07ff8cc766767610566297b8729740f923735e790c8e78b718fb93923b448e"
-    fi
-    
-    if [ $DBVersionCHOICE == "7" ]; then
+
+    case "$DBVersionCHOICE" in
+        1) version="13.8.0";  EXPECTED_HASH="3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e" ;;
+        2) version="12.11.0"; EXPECTED_HASH="30ca12a15cae6a1033e03ad59eb7f66a6d5a258dcf27acd115c2bd42d22640e8" ;;
+        3) version="11.7.0";  EXPECTED_HASH="eb3f96fd607e4b67e80f4fc15670feb7d9db5be50f4ca8d0bf07008cb025766b" ;;
+        4) version="10.10.0"; EXPECTED_HASH="c433254a7c5b5b9e6a05f9e1379a0bd6ab3323f89b56537b684b6d1bd1f8b6ad" ;;
+        5) version="9.9.0";   EXPECTED_HASH="d4a22c81c76a66558fb92e690ef70a5d67c685a08216701b15746586520f6e8e" ;;
+        6) version="8.8.0";   EXPECTED_HASH="2c07ff8cc766767610566297b8729740f923735e790c8e78b718fb93923b448e" ;;
+    esac
+
+    FALLBACK_URL=""
+    if [ "$DBVersionCHOICE" == "7" ]; then
         read -p "Paste the full url to the file here              (Control + Shift + V):   " BASE_URL
-        while true; do
-            read -p "Do you want to do checksum verification                    (Yes or No):   " YesORNoChecksum
-            if [[ "$YesORNoChecksum" =~ ^(Yes|No)$ ]]; then
-                break
-            else
-                echo "Invalid input. Please enter 'Yes' or 'No'."
-            fi
-        done
-        if [ $YesORNoChecksum == "Yes" ]; then
+        ask_yes_no YesORNoChecksum "Do you want to do checksum verification                  "
+        if [ "$YesORNoChecksum" == "Yes" ]; then
             read -p "Paste the full SHA256SUM here:                                            " EXPECTED_HASH
         fi
+        iso_path="$(basename "$BASE_URL")"
     else
         YesORNoChecksum="Yes"
-        BASE_URL="https://debian.ethz.ch/debian-cd/$version/amd64/iso-cd/debian-$version-amd64-netinst.iso"
-        iso_path="debian-$version-amd64-netinst.iso"
+        iso_name="debian-$version-amd64-netinst.iso"
+        BASE_URL="https://debian.ethz.ch/debian-cd/$version/amd64/iso-cd/$iso_name"
+        # Older point releases are moved to the archive
+        FALLBACK_URL="https://cdimage.debian.org/cdimage/archive/$version/amd64/iso-cd/$iso_name"
+        iso_path="$iso_name"
     fi
 
     clear
-    printf "Download Debian Image"
-    sleep 0.3
-    printf "."
-    sleep 0.3
-    printf "."
-    sleep 0.3
-    printf "."
-    sleep 0.3
-    printf "."
-    sleep 0.3
-    printf "."
-    echo
+    dots "Download Debian Image"
     echo "Please wait..."
     echo
 
-    curl -O "$BASE_URL"
-
-    if [ $DBVersionCHOICE == "7" ]; then
-        ls -lh
-        read -p "Please enter the file name of the downloaded file:                        " iso_path
-
+    if ! curl -fO "$BASE_URL"; then
+        if [ -n "$FALLBACK_URL" ]; then
+            echo "Mirror failed, trying the Debian archive..."
+            if curl -fO "$FALLBACK_URL"; then
+                BASE_URL="$FALLBACK_URL"
+            else
+                echo "Download failed from both locations."
+                exit 1
+            fi
+        else
+            echo "Download failed."
+            exit 1
+        fi
     fi
 
     clear
-    if [ $YesORNoChecksum == "Yes" ]; then
+    if [ "$YesORNoChecksum" == "Yes" ]; then
         echo "Verifying checksum..."
         ACTUAL_HASH=$(sha256sum "$iso_path" | awk '{print $1}')
         if [ "$EXPECTED_HASH" == "$ACTUAL_HASH" ]; then
@@ -261,7 +190,7 @@ if [ "$YesORNoD" == "Yes" ]; then
             clear
             echo "Checksum verification FAILED!"
             echo "ISO:      $iso_path"
-            echo "Dwnload:  $BASE_URL"
+            echo "Download: $BASE_URL"
             echo "Version:  $version"
             echo "Expected: $EXPECTED_HASH"
             echo "Actual:   $ACTUAL_HASH"
@@ -269,83 +198,58 @@ if [ "$YesORNoD" == "Yes" ]; then
         fi
     fi
 fi
+
 isoOut="preseed-$(basename "$iso_path")"
 clear
-printf "The script won't ask for any more input."
-sleep 0.5
-printf "."
-sleep 0.5
-printf "."
-sleep 0.5
-printf "."
-sleep 0.5
-printf "."
-sleep 0.5
-printf "."
-echo
+dots "The script won't ask for any more input"
 
-
-
-
-# Creating Working Directory
+# ---------- extract ISO ----------
 clear
-printf "Creating content for ISO Image"
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-echo
+dots "Creating content for ISO Image"
 echo "Please wait..."
 echo
 
-sudo mkdir -p /mnt/iso
-sudo mkdir -p /mnt/iso-new
-#sudo umount /mnt/iso 2>/dev/null
-sudo mount -o loop,rw "$iso_path" /mnt/iso
+umount /mnt/iso 2>/dev/null
+rm -rf /mnt/iso-new
+mkdir -p /mnt/iso /mnt/iso-new
+mount -o loop,ro "$iso_path" /mnt/iso || { echo "Could not mount $iso_path"; exit 1; }
 echo "Copying ISO content to working directory..."
-sudo cp -rT /mnt/iso/ /mnt/iso-new/
-sudo umount /mnt/iso
+cp -rT /mnt/iso/ /mnt/iso-new/
+umount /mnt/iso
+chmod -R u+w /mnt/iso-new   # files from the ISO are read-only
 
-# Copy Preseed Files
+# ---------- preseed files ----------
 echo "Building content for ISO Image..."
 cd "$current_dir"
-sudo cp "$isopreseedDesktopIn" /mnt/iso-new
-sudo cp "$isopreseedServerIn" /mnt/iso-new
-sudo cp "$isopreseedUndefinedIn" /mnt/iso-new
-cd /mnt/iso-new
-sudo mv "$isopreseedDesktopIn" preseeddesktop1.cfg
-sudo mv "$isopreseedServerIn" preseedserver1.cfg
-sudo mv "$isopreseedUndefinedIn" preseedundefined1.cfg
+cp "$isopreseedDesktopIn"   /mnt/iso-new/preseeddesktop1.cfg
+cp "$isopreseedServerIn"    /mnt/iso-new/preseedserver1.cfg
+cp "$isopreseedUndefinedIn" /mnt/iso-new/preseedundefined1.cfg
 
-# Copying the background image
+# ---------- background image ----------
 if [ "$YesORNoB" == "Yes" ]; then
-    cd "$script_dir"
-    # echo "$script_dir"
-    sudo rm -rf /mnt/iso-new/isolinux/splash.png
-    sudo cp "./splash.png" /mnt/iso-new/isolinux
-    # echo finished
-
+    ORIG_SPLASH="/mnt/iso-new/isolinux/splash.png"
+    if [ -f "$script_dir/splash.png" ]; then
+        if [ -f "$ORIG_SPLASH" ] && command -v identify >/dev/null 2>&1; then
+            # Match the size of the original image so the menu isn't cropped/off-centre
+            DIM=$(identify -format '%wx%h' "$ORIG_SPLASH")
+            echo "Original splash size: $DIM - resizing custom background to match."
+            convert "$script_dir/splash.png" -resize "${DIM}^" -gravity center -extent "$DIM" /tmp/splash-resized.png
+            rm -f "$ORIG_SPLASH"
+            cp /tmp/splash-resized.png "$ORIG_SPLASH"
+            rm -f /tmp/splash-resized.png
+        else
+            rm -f "$ORIG_SPLASH"
+            cp "$script_dir/splash.png" "$ORIG_SPLASH"
+        fi
+    else
+        echo "splash.png not found in $script_dir - keeping the default background."
+    fi
 fi
-# read -p "Press Enter to continue..."
 
-# Editing Preseed Files
-if [ "$YesORNoU" == "Yes" ]; then
-    cd "/mnt/iso-new"
-    # Passwörter verschlüsseln
-    ENCRYPTED_USER_PASS=$(echo -n "$USER_PASS" | mkpasswd -m sha-512 -s)
-    ENCRYPTED_ROOT_PASS=$(echo -n "$ROOT_PASSWORD" | mkpasswd -m sha-512 -s)
-
-    # Server
-    FILE="preseedserver1.cfg"
-    HOSTNAME=$hostnames
+# ---------- edit preseed files ----------
+edit_preseed() {  # edit_preseed FILE HOSTNAME
+    local FILE="$1" HOSTNAME="$2"
     if [ "$YesORNoH" == "Yes" ]; then
-        # Hostname/Domain-Zeilen löschen und nur die force-Zeile einfügen
         sed -i "/^#*d-i netcfg\/get_hostname string .*/d" "$FILE"
         sed -i "/^#*d-i netcfg\/get_domain string .*/d" "$FILE"
         sed -i "/^#*d-i netcfg\/hostname string .*/d" "$FILE"
@@ -362,87 +266,50 @@ if [ "$YesORNoU" == "Yes" ]; then
     sed -i '/usermod -aG sudo [^ ]\+/d' "$FILE"
     echo "d-i passwd/root-password-crypted password $ENCRYPTED_ROOT_PASS" >> "$FILE"
     echo "d-i passwd/user-password-crypted password $ENCRYPTED_USER_PASS" >> "$FILE"
-    if [ "$YesORNoU" == "Yes" ]; then
-        sed -i '/usermod -aG sudo [^ ]\+/d' "$FILE"
-        echo "d-i preseed/late_command string in-target usermod -aG sudo $USER_NAME" >> "$FILE"
-    fi
+    echo "d-i preseed/late_command string in-target usermod -aG sudo $USER_NAME" >> "$FILE"
+}
 
-    # Desktop
-    FILE="preseeddesktop1.cfg"
-    HOSTNAME=$hostnamed
-    if [ "$YesORNoH" == "Yes" ]; then
-        sed -i "/^#*d-i netcfg\/get_hostname string .*/d" "$FILE"
-        sed -i "/^#*d-i netcfg\/get_domain string .*/d" "$FILE"
-        sed -i "/^#*d-i netcfg\/hostname string .*/d" "$FILE"
-        echo "d-i netcfg/hostname string $HOSTNAME" >> "$FILE"
-    fi
-    sed -i "s|^d-i passwd/username string .*|d-i passwd/username string $USER_NAME|" "$FILE"
-    sed -i "s|^d-i passwd/user-fullname string .*|d-i passwd/user-fullname string $FULL_USER_NAME|" "$FILE"
-    sed -i "/^#*d-i passwd\/root-password /d" "$FILE"
-    sed -i "/^#*d-i passwd\/root-password-again /d" "$FILE"
-    sed -i "/^#*d-i passwd\/root-password-crypted /d" "$FILE"
-    sed -i "/^#*d-i passwd\/user-password /d" "$FILE"
-    sed -i "/^#*d-i passwd\/user-password-again /d" "$FILE"
-    sed -i "/^#*d-i passwd\/user-password-crypted /d" "$FILE"
-    echo "d-i passwd/root-password-crypted password $ENCRYPTED_ROOT_PASS" >> "$FILE"
-    echo "d-i passwd/user-password-crypted password $ENCRYPTED_USER_PASS" >> "$FILE"
-    if [ "$YesORNoU" == "Yes" ]; then
-        sed -i '/usermod -aG sudo [^ ]\+/d' "$FILE"
-        echo "d-i preseed/late_command string in-target usermod -aG sudo $USER_NAME" >> "$FILE"
-    fi
-
-    # Undefined
-    FILE="preseedundefined1.cfg"
-    HOSTNAME=$hostnameu
-    if [ "$YesORNoH" == "Yes" ]; then
-        sed -i "/^#*d-i netcfg\/get_hostname string .*/d" "$FILE"
-        sed -i "/^#*d-i netcfg\/get_domain string .*/d" "$FILE"
-        sed -i "/^#*d-i netcfg\/hostname string .*/d" "$FILE"
-        echo "d-i netcfg/hostname string $HOSTNAME" >> "$FILE"
-    fi
-    sed -i "s|^d-i passwd/username string .*|d-i passwd/username string $USER_NAME|" "$FILE"
-    sed -i "s|^d-i passwd/user-fullname string .*|d-i passwd/user-fullname string $FULL_USER_NAME|" "$FILE"
-    sed -i "/^#*d-i passwd\/root-password /d" "$FILE"
-    sed -i "/^#*d-i passwd\/root-password-again /d" "$FILE"
-    sed -i "/^#*d-i passwd\/root-password-crypted /d" "$FILE"
-    sed -i "/^#*d-i passwd\/user-password /d" "$FILE"
-    sed -i "/^#*d-i passwd\/user-password-again /d" "$FILE"
-    sed -i "/^#*d-i passwd\/user-password-crypted /d" "$FILE"
-    echo "d-i passwd/root-password-crypted password $ENCRYPTED_ROOT_PASS" >> "$FILE"
-    echo "d-i passwd/user-password-crypted password $ENCRYPTED_USER_PASS" >> "$FILE"
-    if [ "$YesORNoU" == "Yes" ]; then
-        sed -i '/usermod -aG sudo [^ ]\+/d' "$FILE"
-        echo "d-i preseed/late_command string in-target usermod -aG sudo $USER_NAME" >> "$FILE"
-    fi
+if [ "$YesORNoU" == "Yes" ]; then
+    cd /mnt/iso-new
+    ENCRYPTED_USER_PASS=$(echo -n "$USER_PASS" | mkpasswd -m sha-512 -s)
+    ENCRYPTED_ROOT_PASS=$(echo -n "$ROOT_PASSWORD" | mkpasswd -m sha-512 -s)
+    edit_preseed preseedserver1.cfg    "$hostnames"
+    edit_preseed preseeddesktop1.cfg   "$hostnamed"
+    edit_preseed preseedundefined1.cfg "$hostnameu"
 fi
 
+# ---------- BIOS (isolinux) menu entries ----------
+# No vga=788: newer kernels/installers handle the framebuffer themselves.
+TXT_CFG="/mnt/iso-new/isolinux/txt.cfg"
+if [ -f "$TXT_CFG" ]; then
+    tee -a "$TXT_CFG" > /dev/null <<EOF
 
-
-
-
-
-# Creating installer Menu entries
-sudo tee -a /mnt/iso-new/isolinux/txt.cfg > /dev/null <<EOF
 label auto-wipe-server
         menu label ^Automatic Server install
         kernel /install.amd/vmlinuz
-        append auto=true priority=critical vga=788 file=/cdrom/preseedserver1.cfg initrd=/install.amd/initrd.gz --- quiet
+        append auto=true priority=critical file=/cdrom/preseedserver1.cfg initrd=/install.amd/initrd.gz --- quiet
 
 label auto-wipe-desktop
         menu label ^Automatic Desktop install
         kernel /install.amd/vmlinuz
-        append auto=true priority=critical vga=788 file=/cdrom/preseeddesktop1.cfg initrd=/install.amd/initrd.gz --- quiet
+        append auto=true priority=critical file=/cdrom/preseeddesktop1.cfg initrd=/install.amd/initrd.gz --- quiet
 
 label auto-wipe-undefined
         menu label ^Automatic Undefined install
         kernel /install.amd/vmlinuz
-        append auto=true priority=critical vga=788 file=/cdrom/preseedundefined1.cfg initrd=/install.amd/initrd.gz --- quiet
+        append auto=true priority=critical file=/cdrom/preseedundefined1.cfg initrd=/install.amd/initrd.gz --- quiet
 
 EOF
+else
+    echo "isolinux/txt.cfg not found - BIOS menu entries not added."
+fi
 
+# ---------- UEFI (GRUB) menu entries ----------
+# Entries are put at the TOP of grub.cfg so they are not lost inside
+# submenus or after conditional blocks (layout differs between Debian 12 and 13).
 GRUB_CFG="/mnt/iso-new/boot/grub/grub.cfg"
 if [ -f "$GRUB_CFG" ]; then
-  cat <<EOF | sudo tee -a "$GRUB_CFG" > /dev/null
+    cat > /tmp/grub-entries.cfg <<EOF
 menuentry "Automatic Server Install" {
     set gfxpayload=keep
     linux /install.amd/vmlinuz auto=true priority=critical file=/cdrom/preseedserver1.cfg --- quiet
@@ -460,40 +327,43 @@ menuentry "Automatic Undefined Install" {
     linux /install.amd/vmlinuz auto=true priority=critical file=/cdrom/preseedundefined1.cfg --- quiet
     initrd /install.amd/initrd.gz
 }
+
 EOF
+    cat /tmp/grub-entries.cfg "$GRUB_CFG" > /tmp/grub-new.cfg
+    cp /tmp/grub-new.cfg "$GRUB_CFG"
+    rm -f /tmp/grub-entries.cfg /tmp/grub-new.cfg
 else
-  echo "GRUB-Konfigurationsdatei grub.cfg nicht gefunden."
-  echo "The Grub configuration cudd not be added to the ISO."
-  echo "sleep 10 seconds"
-  sleep 10
+    echo "grub.cfg not found - the GRUB (UEFI) entries could not be added to the ISO."
+    echo "Sleeping 10 seconds..."
+    sleep 10
 fi
 
-# Creating the new ISO
+# ---------- build the ISO ----------
 clear
-printf "Creating ISO Image"
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-sleep 0.2
-printf "."
-echo
+dots "Creating ISO Image"
 
 cd "$current_dir"
-sudo genisoimage -r -J -b isolinux/isolinux.bin -c isolinux/boot.cat -no-emul-boot -boot-load-size 4 -boot-info-table -o "$isoOut" /mnt/iso-new
-sudo isohybrid "$isoOut"
 
-# Cleanup Working Directory
-cd "$current_dir"
+MBR_BIN=""
+for p in /usr/lib/ISOLINUX/isohdpfx.bin /usr/lib/syslinux/mbr/isohdpfx.bin; do
+    [ -f "$p" ] && MBR_BIN="$p" && break
+done
+
+XORRISO_ARGS=(-as mkisofs -r -J -V "DEBIAN_PRESEED" -o "$isoOut")
+[ -n "$MBR_BIN" ] && XORRISO_ARGS+=(-isohybrid-mbr "$MBR_BIN")
+XORRISO_ARGS+=(-b isolinux/isolinux.bin -c isolinux/boot.cat
+               -no-emul-boot -boot-load-size 4 -boot-info-table)
+if [ -f /mnt/iso-new/boot/grub/efi.img ]; then
+    XORRISO_ARGS+=(-eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat)
+else
+    echo "Warning: boot/grub/efi.img not found - the ISO will boot in BIOS mode only."
+fi
+
+xorriso "${XORRISO_ARGS[@]}" /mnt/iso-new || { echo "ISO creation failed."; exit 1; }
+
+# ---------- cleanup ----------
 echo "Cleaning up Working Directory..."
-sudo rm -rf /mnt/iso
-sudo rm -rf /mnt/iso-new
-sudo rm -rf ./.temp
-
+rm -rf /mnt/iso /mnt/iso-new ./.temp
 
 clear
 printf "Preparing end Screen"
@@ -505,11 +375,9 @@ SHA256="SHA256:\t\t\t\t$(sha256sum "$isoOut" | cut -d' ' -f1)\n"
 printf "."
 SHA512="SHA512:\t\t\t\t$(sha512sum "$isoOut" | cut -d' ' -f1)\n"
 printf "."
-sleep 0.2
-printf "."
-sleep 0.7
+sleep 0.9
 
-# Backtalk to the user (Endscreen)
+# ---------- end screen ----------
 clear
 echo "Custom Debian ISO created:"
 echo
@@ -531,34 +399,32 @@ printf "Version:          \t\t%s\n" "$version"
 printf "SHA256:           \t\t%s\n" "$EXPECTED_HASH"
 printf "Download url:     \t\t%s\n" "$BASE_URL"
 echo
-echo Hashes of the ISO:
-printf $MD5
-printf $SHA1
-printf $SHA256
-printf $SHA512
+echo "Hashes of the ISO:"
+printf "$MD5"
+printf "$SHA1"
+printf "$SHA256"
+printf "$SHA512"
 echo
 if [ "$YesORNoH" == "Yes" ]; then
-echo "Hostname Server:              $hostnames"
-echo "Hostname Desktop:             $hostnamed"
-echo "Hostname Undefined:           $hostnameu"
-echo
+    echo "Hostname Server:              $hostnames"
+    echo "Hostname Desktop:             $hostnamed"
+    echo "Hostname Undefined:           $hostnameu"
+    echo
 fi
-echo "User Information:"
-echo "  Root:"
-echo "      Username:               root"
-echo "      Password:               $ROOT_PASSWORD"
-echo "      Encrypted:              $ENCRYPTED_ROOT_PASS"
-echo "  User:"
-echo "      Username:               $USER_NAME"
-echo "      Password:               $USER_PASS"
-echo "      Encrypted:              $ENCRYPTED_USER_PASS"
-echo
-echo
+if [ "$YesORNoU" == "Yes" ]; then
+    echo "User Information:"
+    echo "  Root:"
+    echo "      Username:               root"
+    echo "      Password:               $ROOT_PASSWORD"
+    echo "      Encrypted:              $ENCRYPTED_ROOT_PASS"
+    echo "  User:"
+    echo "      Username:               $USER_NAME"
+    echo "      Password:               $USER_PASS"
+    echo "      Encrypted:              $ENCRYPTED_USER_PASS"
+    echo
+fi
 echo "Done! Thank you for using this script. Have a nice day!"
 
-
-
 if [ "$YesORNoIsoDel" == "Yes" ]; then
-    #echo "Deleting the original ISO..."
-    sudo rm -rf "$iso_path"
+    rm -f "$iso_path"
 fi
