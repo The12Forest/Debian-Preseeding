@@ -80,7 +80,7 @@ if [ "$YesORNoU" == "Yes" ]; then
     clear
     apt-get install whois -y
     clear
-    read -p "Set the fullname for the main user:                                         " FULL_USER_NAME
+    read -p "Set the fullname for the main user:                                          " FULL_USER_NAME
     read -p "Set the username for the main user (all lowercase. Leave empty for default): " USER_NAME
     FIRST_NAME=$(echo "$FULL_USER_NAME" | awk '{print tolower($1)}')
     USER_NAME=${USER_NAME:-$FIRST_NAME}
@@ -201,7 +201,7 @@ fi
 
 isoOut="preseed-$(basename "$iso_path")"
 clear
-dots "The script won't ask for any more input"
+dots "No more input needed until the ISO is built"
 
 # ---------- extract ISO ----------
 clear
@@ -423,6 +423,103 @@ if [ "$YesORNoU" == "Yes" ]; then
     echo "      Encrypted:              $ENCRYPTED_USER_PASS"
     echo
 fi
+# ---------- write to USB stick ----------
+write_to_usb() {
+    local iso_file="$current_dir/$isoOut"
+    local iso_size
+    iso_size=$(stat -c %s "$iso_file")
+
+    # Work out which disk holds the system and the working directory (never offer those)
+    local root_src work_src root_disk work_disk
+    root_src=$(findmnt -no SOURCE / 2>/dev/null)
+    work_src=$(findmnt -no SOURCE -T "$current_dir" 2>/dev/null)
+    root_disk=$(lsblk -no PKNAME "$root_src" 2>/dev/null | head -n1)
+    work_disk=$(lsblk -no PKNAME "$work_src" 2>/dev/null | head -n1)
+
+    while true; do
+        echo
+        echo "Removable / USB disks found:"
+        echo
+        local devs=() name tran rm type
+        while read -r name tran rm type; do
+            [ "$type" != "disk" ] && continue
+            [ "$tran" != "usb" ] && [ "$rm" != "1" ] && continue
+            [ "$(basename "$name")" == "$root_disk" ] && continue
+            [ "$(basename "$name")" == "$work_disk" ] && continue
+            devs+=("$name")
+            printf "  %s  %s  %s\n" "$name" \
+                "$(lsblk -dno SIZE "$name")" "$(lsblk -dno MODEL "$name" | xargs)"
+        done < <(lsblk -dpnr -o NAME,TRAN,RM,TYPE)
+
+        if [ "${#devs[@]}" -eq 0 ]; then
+            echo "  (none found)"
+            echo
+            read -p "Plug in a USB stick and press Enter to rescan, or type 'q' to skip: " ans
+            [ "$ans" == "q" ] && return
+            continue
+        fi
+
+        echo
+        read -p "Enter the device to write to (e.g. ${devs[0]}), or 'q' to skip: " USB_DEV
+        [ "$USB_DEV" == "q" ] && return
+
+        local valid=0 d
+        for d in "${devs[@]}"; do [ "$d" == "$USB_DEV" ] && valid=1; done
+        if [ "$valid" -ne 1 ]; then
+            echo "'$USB_DEV' is not in the list above."
+            continue
+        fi
+
+        local dev_size
+        dev_size=$(blockdev --getsize64 "$USB_DEV")
+        if [ "$dev_size" -lt "$iso_size" ]; then
+            echo "The stick is smaller than the ISO. Choose another device."
+            continue
+        fi
+
+        echo
+        echo "WARNING: ALL DATA on $USB_DEV will be destroyed!"
+        lsblk "$USB_DEV"
+        echo
+        read -p "Type the device path again ($USB_DEV) to confirm: " confirm
+        if [ "$confirm" != "$USB_DEV" ]; then
+            echo "Confirmation did not match. Aborted."
+            continue
+        fi
+
+        # Unmount everything on that device
+        for p in $(lsblk -lnpo NAME "$USB_DEV" | tail -n +2); do
+            umount "$p" 2>/dev/null
+        done
+
+        echo
+        echo "Writing $isoOut to $USB_DEV ..."
+        if dd if="$iso_file" of="$USB_DEV" bs=4M status=progress conv=fsync oflag=direct; then
+            sync
+            echo
+            echo "Verifying..."
+            if cmp -n "$iso_size" "$iso_file" "$USB_DEV"; then
+                echo "Verification PASSED. You can remove the stick now."
+            else
+                echo "Verification FAILED - try again or use another stick."
+            fi
+        else
+            echo "Writing failed."
+        fi
+
+        echo
+        ask_yes_no YesORNoAgain "Write to another USB stick?"
+        [ "$YesORNoAgain" == "No" ] && return
+    done
+}
+
+echo
+ask_yes_no YesORNoUSB "Do you want to write the ISO to a USB stick now?"
+if [ "$YesORNoUSB" == "Yes" ]; then
+    write_to_usb
+fi
+
+echo
 echo "Done! Thank you for using this script. Have a nice day!"
 
 if [ "$YesORNoIsoDel" == "Yes" ]; then
